@@ -223,6 +223,7 @@ async function* itemPages(limit = 300) {
   "BaseParamSpecial3.Name","BaseParamValueSpecial3","BaseParamValueSpecial3HQ",
   "BaseParamSpecial4.Name","BaseParamValueSpecial4","BaseParamValueSpecial4HQ",
   "BaseParamSpecial5.Name","BaseParamValueSpecial5","BaseParamValueSpecial5HQ",
+  "Stats",
 ].join(","));
     const j = await fetchJson(u.toString());
     yield j?.Results ?? [];
@@ -240,21 +241,31 @@ const BASE_PARAM_NAME_MAP = new Map([
   ["INTELLIGENCE", "INT"],
   ["MIND", "MND"],
   ["CRITICAL HIT", "CRT"],
+  ["CRITICALHIT", "CRT"],
   ["CRITICAL HIT RATE", "CRT"],
+  ["CRITICALHITRATE", "CRT"],
   ["DETERMINATION", "DET"],
   ["DIRECT HIT RATE", "DH"],
+  ["DIRECTHITRATE", "DH"],
   ["SKILL SPEED", "SKS"],
+  ["SKILLSPEED", "SKS"],
   ["SPELL SPEED", "SPS"],
+  ["SPELLSPEED", "SPS"],
   ["TENACITY", "TEN"],
   ["PIETY", "PIE"],
   ["GATHERING", "Gathering"],
   ["PERCEPTION", "Perception"],
   ["GP", "GP"],
+  ["PHYSICAL DAMAGE", "Physical Damage"],
+  ["PHYSICALDAMAGE", "Physical Damage"],
+  ["MAGIC DAMAGE", "Magic Damage"],
+  ["MAGICDAMAGE", "Magic Damage"],
   ["CRAFTSMANSHIP", "Craftsmanship"],
   ["CONTROL", "Control"],
   ["CP", "CP"],
   ["DEFENSE", "Defense"],
   ["MAGIC DEFENSE", "MagicDefense"],
+  ["MAGICDEFENSE", "MagicDefense"],
 ]);
 
 function canonicalBaseParamName(name) {
@@ -291,6 +302,17 @@ function extractStatsFromBaseParams(r) {
     if (!key) continue;
     applyStat(stats, key, r?.[`BaseParamValueSpecial${i}`]);
     applyStat(hqStats, key, r?.[`BaseParamValueSpecial${i}HQ`]);
+  }
+
+  if (r?.Stats && typeof r.Stats === "object" && !Array.isArray(r.Stats)) {
+    for (const [rawName, payload] of Object.entries(r.Stats)) {
+      if (payload === null || payload === false) continue;
+      const key = canonicalBaseParamName(rawName);
+      if (!key) continue;
+      const data = (payload && typeof payload === "object") ? payload : { NQ: payload };
+      applyStat(stats, key, data?.NQ ?? data?.Value ?? data?.value ?? data?.nq);
+      applyStat(hqStats, key, data?.HQ ?? data?.ValueHQ ?? data?.valuehq ?? data?.hq);
+    }
   }
 
   // prune HQ stats that do not improve on NQ
@@ -419,6 +441,7 @@ async function fetchItemsBulk(idChunk) {
   "BaseParamSpecial3.Name","BaseParamValueSpecial3","BaseParamValueSpecial3HQ",
   "BaseParamSpecial4.Name","BaseParamValueSpecial4","BaseParamValueSpecial4HQ",
   "BaseParamSpecial5.Name","BaseParamValueSpecial5","BaseParamValueSpecial5HQ",
+  "Stats",
 ].join(","));
   const res = await fetch(u.toString(), { headers: { "Accept":"application/json", "User-Agent":"gear-planner" } });
   if (!res.ok) throw new Error(`XIVAPI HTTP ${res.status}`);

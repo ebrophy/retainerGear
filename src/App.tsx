@@ -244,37 +244,37 @@ function matchesJob(item: GearItem, job: string) {
 }
 
 function scoreItemForJob(item: GearItem, job: string, assumeHQ: boolean) {
-  // base: item level dominates when stats are missing
-  let score = item.itemLevel * 1000;
-
-  // generic tie-break: keep your existing per-job prefs but give them some lift
-  const prefs = JOB_PREFS[job] || [];
   const stats = activeStats(item, assumeHQ) as any;
-  prefs.forEach((k, i) => {
-    const v = stats?.[k] ?? 0;
-    score += v * (60 - i * 10); // slightly higher than before
-  });
 
-  // ----- Strong DoL weighting -----
-  const isDoL = job === "MIN" || job === "BTN" || job === "FSH";
+  if (isDoL(job)) {
+    // Miner/Botanist lean on Gathering > Perception, Fisher flips the priority a bit.
+    const weights = (job === "FSH")
+      ? { Gathering: 40, Perception: 80, GP: 25 }
+      : { Gathering: 80, Perception: 50, GP: 25 };
 
-  if (isDoL) {
-    // per-DoL weights (tweak to taste)
-    // Miner/Botanist: Gathering > Perception, Fisher: Perception > Gathering
-    const W = (job === "FSH")
-      ? { Gathering: 40, Perception: 80, GP: 25 }   // FSH: perception matters a lot
-      : { Gathering: 80, Perception: 50, GP: 25 };  // MIN/BTN
+    const g = Number(stats?.Gathering ?? 0);
+    const p = Number(stats?.Perception ?? 0);
+    const gp = Number(stats?.GP ?? 0);
+    const hasDolStats = g > 0 || p > 0 || gp > 0;
 
-    const g = stats?.Gathering ?? 0;
-    const p = stats?.Perception ?? 0;
-    const gp = stats?.GP ?? 0;
+    let score = g * weights.Gathering + p * weights.Perception + gp * weights.GP;
 
-    score += g * W.Gathering + p * W.Perception + gp * W.GP;
+    // prefer statted pieces outright; let statless gear sit far lower in the stack
+    if (!hasDolStats) score -= 5000;
 
-    // if none of the DoL stats appear, gently penalize so statted tools bubble up
-    if (g === 0 && p === 0 && gp === 0) score -= 150;
+    // small ilvl bump so higher level statted gear still sort to the top when tied
+    score += item.itemLevel * (hasDolStats ? 15 : 5);
+
+    return score;
   }
 
+  // Combat jobs still lean on item level for a baseline, with stat prefs as tiebreakers.
+  let score = item.itemLevel * 1000;
+  const prefs = JOB_PREFS[job] || [];
+  prefs.forEach((k, i) => {
+    const v = Number(stats?.[k] ?? 0);
+    score += v * (60 - i * 10);
+  });
   return score;
 }
 
