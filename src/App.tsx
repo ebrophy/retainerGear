@@ -47,6 +47,13 @@ interface GearItem {
     GP: number; Perception: number; Gathering: number; // gatherers
     Craftsmanship: number; Control: number; CP: number; // crafters
   }>;
+  hqStats?: Partial<{
+    STR: number; DEX: number; VIT: number; INT: number; MND: number;
+    CRT: number; DET: number; DH: number; SKS: number; SPS: number; TEN: number; PIE: number;
+    GP: number; Perception: number; Gathering: number; // gatherers
+    Craftsmanship: number; Control: number; CP: number; // crafters
+  }>;
+  canHq?: boolean;
   source: string; // Vendor, Marketboard, Crafted (WVR), Dungeon: …
   notes?: string;
 }
@@ -156,20 +163,32 @@ function isAccessory(slot: Slot) {
   return slot === "Ears" || slot === "Neck" || slot === "Wrist" || slot === "Ring";
 }
 
-function hasDolMainStat(it?: GearItem) {
-  const s = (it?.stats as any) || {};
+function usingHqStats(it: GearItem | null | undefined, assumeHQ: boolean) {
+  if (!assumeHQ || !it?.hqStats) return false;
+  return Object.keys(it.hqStats).length > 0;
+}
+
+function activeStats(it: GearItem | null | undefined, assumeHQ: boolean) {
+  if (!it) return {} as Record<string, number>;
+  const base = (it.stats ?? {}) as Record<string, number>;
+  if (!usingHqStats(it, assumeHQ)) return base;
+  return (it.hqStats ?? {}) as Record<string, number>;
+}
+
+function hasDolMainStat(it: GearItem | null | undefined, assumeHQ: boolean) {
+  const s = activeStats(it, assumeHQ);
   // Gathering or Perception > 0 makes it a meaningful DoL accessory
   return (Number(s.Gathering) > 0) || (Number(s.Perception) > 0);
 }
 
 // Accessory filter for DoL: hide if it's an accessory and has no Gathering/Perception
-function isStatlessDolAccessory(it: GearItem, job: string) {
-  return isDoL(job) && isAccessory(it.slot) && !hasDolMainStat(it);
+function isStatlessDolAccessory(it: GearItem, job: string, assumeHQ: boolean) {
+  return isDoL(job) && isAccessory(it.slot) && !hasDolMainStat(it, assumeHQ);
 }
 
-function renderDolStats(it: GearItem | null | undefined, job: string) {
+function renderDolStats(it: GearItem | null | undefined, job: string, assumeHQ: boolean) {
   if (!it || !["MIN","BTN","FSH"].includes(job)) return null;
-  const s = it.stats as any || {};
+  const s = activeStats(it, assumeHQ) as any;
   const bits = ["Gathering","Perception","GP"]
     .filter(k => Number(s[k]) > 0)
     .map(k => `${k}: ${s[k]}`);
@@ -177,10 +196,19 @@ function renderDolStats(it: GearItem | null | undefined, job: string) {
   return <div className="text-xs text-slate-500">{bits.join(" • ")}</div>;
 }
 
+function renderHqChip(it: GearItem | null | undefined, assumeHQ: boolean) {
+  if (!usingHqStats(it, assumeHQ)) return null;
+  return (
+    <div className="mt-1 inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+      HQ stats
+    </div>
+  );
+}
+
 // Weighted DoL score used to decide if an upgrade is *actually* better
-function dolScore(it: GearItem | null | undefined, job: string) {
+function dolScore(it: GearItem | null | undefined, job: string, assumeHQ: boolean) {
   if (!it || !isDoL(job)) return 0;
-  const s = (it.stats as any) || {};
+  const s = activeStats(it, assumeHQ) as any;
   const g  = Number(s.Gathering || 0);
   const p  = Number(s.Perception || 0);
   const gp = Number(s.GP || 0);
@@ -194,10 +222,10 @@ function dolScore(it: GearItem | null | undefined, job: string) {
 }
 
 // Optional: show a small delta under the upgrade item
-function renderDolDelta(curr: GearItem | null | undefined, next: GearItem | null | undefined, job: string) {
+function renderDolDelta(curr: GearItem | null | undefined, next: GearItem | null | undefined, job: string, assumeHQ: boolean) {
   if (!["MIN","BTN","FSH"].includes(job) || !next) return null;
-  const cs = (curr?.stats as any) || {};
-  const ns = (next?.stats as any) || {};
+  const cs = activeStats(curr, assumeHQ) as any;
+  const ns = activeStats(next, assumeHQ) as any;
   const g  = (Number(ns.Gathering || 0) - Number(cs.Gathering || 0));
   const p  = (Number(ns.Perception || 0) - Number(cs.Perception || 0));
   const gp = (Number(ns.GP || 0) - Number(cs.GP || 0));
@@ -215,14 +243,15 @@ function matchesJob(item: GearItem, job: string) {
   return item.jobs.length === 0 || item.jobs.includes(job);
 }
 
-function scoreItemForJob(item: GearItem, job: string) {
+function scoreItemForJob(item: GearItem, job: string, assumeHQ: boolean) {
   // base: item level dominates when stats are missing
   let score = item.itemLevel * 1000;
 
   // generic tie-break: keep your existing per-job prefs but give them some lift
   const prefs = JOB_PREFS[job] || [];
+  const stats = activeStats(item, assumeHQ) as any;
   prefs.forEach((k, i) => {
-    const v = (item.stats as any)?.[k] ?? 0;
+    const v = stats?.[k] ?? 0;
     score += v * (60 - i * 10); // slightly higher than before
   });
 
@@ -236,9 +265,9 @@ function scoreItemForJob(item: GearItem, job: string) {
       ? { Gathering: 40, Perception: 80, GP: 25 }   // FSH: perception matters a lot
       : { Gathering: 80, Perception: 50, GP: 25 };  // MIN/BTN
 
-    const g = (item.stats as any)?.Gathering ?? 0;
-    const p = (item.stats as any)?.Perception ?? 0;
-    const gp = (item.stats as any)?.GP ?? 0;
+    const g = stats?.Gathering ?? 0;
+    const p = stats?.Perception ?? 0;
+    const gp = stats?.GP ?? 0;
 
     score += g * W.Gathering + p * W.Perception + gp * W.GP;
 
@@ -255,7 +284,8 @@ function recommendForJobLevel(
   level: number,
   practicalOnly: boolean,
   craftedOnly: boolean,
-    hideStatlessDolAccessories: boolean
+  hideStatlessDolAccessories: boolean,
+  assumeHQ: boolean
 
 ) {
   const recs: Record<Slot, GearItem | null> =
@@ -268,12 +298,12 @@ function recommendForJobLevel(
       matchesJob(it, job) &&
       (!practicalOnly || isPractical(it.source ?? "")) &&
       (!craftedOnly   || isCrafted(it.source)) &&
-            (!hideStatlessDolAccessories || !isStatlessDolAccessory(it, job))
+      (!hideStatlessDolAccessories || !isStatlessDolAccessory(it, job, assumeHQ))
 
     );
 
     if (candidates.length === 0) continue;
-    candidates.sort((a, b) => scoreItemForJob(b, job) - scoreItemForJob(a, job));
+    candidates.sort((a, b) => scoreItemForJob(b, job, assumeHQ) - scoreItemForJob(a, job, assumeHQ));
     recs[slot] = candidates[0];
   }
   return recs;
@@ -286,6 +316,7 @@ function nextUpgrades(
   practicalOnly: boolean,
   craftedOnly: boolean,
   hideStatlessDolAccessories: boolean,
+  assumeHQ: boolean,
   current: Record<Slot, GearItem | null>
 ) {
   const result: Partial<Record<Slot, { level: number; item: GearItem }>> = {};
@@ -294,7 +325,7 @@ function nextUpgrades(
     const curr = current[slot];
     let best: { level: number; item: GearItem } | undefined;
 
-    const currDol = isDoL(job) ? dolScore(curr, job) : 0;
+    const currDol = isDoL(job) ? dolScore(curr, job, assumeHQ) : 0;
 
     for (let L = level + 1; L <= 100; L++) {
       const cands = data.items.filter((it) =>
@@ -303,16 +334,16 @@ function nextUpgrades(
         matchesJob(it, job) &&
         (!practicalOnly || isPractical(it.source ?? "")) &&
         (!craftedOnly   || isCrafted(it.source)) &&
-        (!hideStatlessDolAccessories || !isStatlessDolAccessory(it, job))
+        (!hideStatlessDolAccessories || !isStatlessDolAccessory(it, job, assumeHQ))
       );
 
       if (cands.length === 0) continue;
-      cands.sort((a, b) => scoreItemForJob(b, job) - scoreItemForJob(a, job));
+      cands.sort((a, b) => scoreItemForJob(b, job, assumeHQ) - scoreItemForJob(a, job, assumeHQ));
       const top = cands[0];
 
       // For DoL: accept only if the DoL stat score is *better* than current
       if (isDoL(job)) {
-        const topDol = dolScore(top, job);
+        const topDol = dolScore(top, job, assumeHQ);
         if (topDol <= currDol) continue; // keep searching higher levels
       }
 
@@ -339,6 +370,7 @@ export default function GearPlannerApp() {
   const [practicalOnly, setPracticalOnly] = useState<boolean>(true);
   const [craftedOnly, setCraftedOnly] = useState<boolean>(false);
   const [hideStatlessDolAccessories, setHideStatlessDolAccessories] = useState<boolean>(true);
+  const [assumeHQ, setAssumeHQ] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -403,8 +435,9 @@ export default function GearPlannerApp() {
       practicalOnly,
       craftedOnly,
       hideStatlessDolAccessories,
+      assumeHQ,
     );
-  }, [data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories]);
+  }, [data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories, assumeHQ]);
 
   const upcoming = useMemo(() => {
     if (!data) return {};
@@ -415,9 +448,10 @@ export default function GearPlannerApp() {
       practicalOnly,
       craftedOnly,
       hideStatlessDolAccessories,
+      assumeHQ,
       recs,
     );
-  }, [data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories, recs]);
+  }, [data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories, assumeHQ, recs]);
 
   // ---- Add Item Form state
   const [newItem, setNewItem] = useState<Partial<GearItem>>({ jobs: [], stats: {} });
@@ -464,6 +498,8 @@ export default function GearPlannerApp() {
       requiredLevel: Number(newItem.requiredLevel || 1),
       itemLevel: Number(newItem.itemLevel || 1),
       stats: newItem.stats || {},
+      hqStats: newItem.hqStats,
+      canHq: newItem.canHq,
       source: newItem.source || "Unknown",
       notes: newItem.notes || "",
     };
@@ -508,27 +544,47 @@ export default function GearPlannerApp() {
           </div>
 
           <div className="flex items-center gap-2">
-            <input id="practical" type="checkbox" className="h-4 w-4" checked={practicalOnly} onChange={(e) => setPracticalOnly(e.target.checked)} />
+            <input
+              id="practical"
+              type="checkbox"
+              className="h-4 w-4"
+              checked={practicalOnly}
+              onChange={(e) => setPracticalOnly(e.target.checked)}
+            />
             <label htmlFor="practical" className="text-sm font-semibold">Practical only</label>
           </div>
-<div className="flex items-center gap-2">
-  <input id="craftedOnly" type="checkbox" className="h-4 w-4"
-         checked={craftedOnly}
-         onChange={(e) => setCraftedOnly(e.target.checked)} />
-  <label htmlFor="craftedOnly" className="text-sm font-semibold">Crafted only</label>
-</div>
-<div className="flex items-center gap-2">
-  <input
-    id="dolStatless"
-    type="checkbox"
-    className="h-4 w-4"
-    checked={hideStatlessDolAccessories}
-    onChange={(e) => setHideStatlessDolAccessories(e.target.checked)}
-  />
-  <label htmlFor="dolStatless" className="text-sm font-semibold">
-    Hide stat-less accessories (DoL)
-  </label>
-</div>
+          <div className="flex items-center gap-2">
+            <input
+              id="craftedOnly"
+              type="checkbox"
+              className="h-4 w-4"
+              checked={craftedOnly}
+              onChange={(e) => setCraftedOnly(e.target.checked)}
+            />
+            <label htmlFor="craftedOnly" className="text-sm font-semibold">Crafted only</label>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              id="dolStatless"
+              type="checkbox"
+              className="h-4 w-4"
+              checked={hideStatlessDolAccessories}
+              onChange={(e) => setHideStatlessDolAccessories(e.target.checked)}
+            />
+            <label htmlFor="dolStatless" className="text-sm font-semibold">
+              Hide stat-less accessories (DoL)
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              id="assumeHq"
+              type="checkbox"
+              className="h-4 w-4"
+              checked={assumeHQ}
+              onChange={(e) => setAssumeHQ(e.target.checked)}
+            />
+            <label htmlFor="assumeHq" className="text-sm font-semibold">Assume HQ stats when available</label>
+          </div>
           <div className="flex gap-2">
             <button onClick={exportJSON} className="px-3 py-2 rounded-xl bg-slate-900 text-white shadow">Export JSON</button>
             <label className="px-3 py-2 rounded-xl bg-white border shadow cursor-pointer">
@@ -564,7 +620,8 @@ export default function GearPlannerApp() {
                         <div>
                           <div className="font-medium">{item.name}</div>
                           <div className="text-slate-500 text-xs">{(item.jobs?.length ? item.jobs.join(", ") : "")}</div>
-                          {renderDolStats(item, job)}
+                          {renderDolStats(item, job, assumeHQ)}
+                          {renderHqChip(item, assumeHQ)}
                         </div>
                       ) : (
                         <span className="text-slate-400">—</span>
@@ -580,8 +637,9 @@ export default function GearPlannerApp() {
                           <div className="text-xs text-slate-500">Lv {up.level}</div>
                           <div className="font-medium">{up.item.name}</div>
                           <div className="text-xs text-slate-500">i{up.item.itemLevel} • {up.item.source}</div>
-                          {renderDolStats(up.item, job)}
-                          {renderDolDelta(item, up.item, job)}
+                          {renderDolStats(up.item, job, assumeHQ)}
+                          {renderHqChip(up.item, assumeHQ)}
+                          {renderDolDelta(item, up.item, job, assumeHQ)}
                         </div>
                       ) : (
                         <span className="text-slate-400">—</span>

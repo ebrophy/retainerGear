@@ -19,7 +19,7 @@ This project is a **React + Vite + Tailwind** webapp to recommend gear for FFXIV
   - **Practical only**: hides dungeon/raid/trial drops.
   - **Crafted only**: only shows items tagged `"Crafted"`.
   - **Hide stat-less DoL accessories**: for Miner/Botanist/Fisher, hides rings/neck/ears/wrists that provide no Gathering or Perception (GP is ignored for ventures).
-  - **Assume HQ** (in progress): uses HQ stats when available.
+  - **Assume HQ** toggle: uses HQ stats when available.
 - **Scoring**:
   - Default weight = `itemLevel * 1000`.
   - Per-job stat preferences (`JOB_PREFS`) as tiebreakers.
@@ -86,9 +86,7 @@ Known Facts / Game Mechanics
 ⸻
 
 Next Steps (Open Work)
-	•	Finish wiring Assume HQ toggle:
-	•	Thread assumeHQ through scoreItemForJob, dolScore, renderDolStats, renderDolDelta, recommendForJobLevel, nextUpgrades.
-	•	Use activeStats(it, assumeHQ) everywhere instead of raw it.stats.
+	•	(Done) Assume HQ toggle threads HQ stats through scoring/render helpers via activeStats.
 	•	Expand extractBaseParams to include more combat stats (if needed).
 	•	Add optional Source dropdown in UI (All / Crafted / Vendor / Dungeon).
 	•	Confirm secondary tools (e.g., Botanist’s Scythe) appear properly at the right levels.

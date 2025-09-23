@@ -198,30 +198,31 @@ async function* itemPages(limit = 300) {
     const u = new URL(`${BASE}/item`);
     u.searchParams.set("limit", String(limit));
     u.searchParams.set("page", String(page));
-u.searchParams.set("columns", [
+    u.searchParams.set("columns", [
   "ID","Name","LevelEquip","LevelItem",
   "ClassJobCategory.Name","EquipSlotCategory.Name",
   "ItemSearchCategory.Name","ItemUICategory.Name",
+  "CanBeHq",
 
   // Base params (normal)
-  "BaseParam0.Name","BaseParamValue0",
-  "BaseParam1.Name","BaseParamValue1",
-  "BaseParam2.Name","BaseParamValue2",
-  "BaseParam3.Name","BaseParamValue3",
-  "BaseParam4.Name","BaseParamValue4",
-  "BaseParam5.Name","BaseParamValue5",
-  "BaseParam6.Name","BaseParamValue6",
-  "BaseParam7.Name","BaseParamValue7",
-  "BaseParam8.Name","BaseParamValue8",
-  "BaseParam9.Name","BaseParamValue9",
+  "BaseParam0.Name","BaseParamValue0","BaseParamValue0HQ",
+  "BaseParam1.Name","BaseParamValue1","BaseParamValue1HQ",
+  "BaseParam2.Name","BaseParamValue2","BaseParamValue2HQ",
+  "BaseParam3.Name","BaseParamValue3","BaseParamValue3HQ",
+  "BaseParam4.Name","BaseParamValue4","BaseParamValue4HQ",
+  "BaseParam5.Name","BaseParamValue5","BaseParamValue5HQ",
+  "BaseParam6.Name","BaseParamValue6","BaseParamValue6HQ",
+  "BaseParam7.Name","BaseParamValue7","BaseParamValue7HQ",
+  "BaseParam8.Name","BaseParamValue8","BaseParamValue8HQ",
+  "BaseParam9.Name","BaseParamValue9","BaseParamValue9HQ",
 
   // Special params (some DoL pieces use these)
-  "BaseParamSpecial0.Name","BaseParamValueSpecial0",
-  "BaseParamSpecial1.Name","BaseParamValueSpecial1",
-  "BaseParamSpecial2.Name","BaseParamValueSpecial2",
-  "BaseParamSpecial3.Name","BaseParamValueSpecial3",
-  "BaseParamSpecial4.Name","BaseParamValueSpecial4",
-  "BaseParamSpecial5.Name","BaseParamValueSpecial5",
+  "BaseParamSpecial0.Name","BaseParamValueSpecial0","BaseParamValueSpecial0HQ",
+  "BaseParamSpecial1.Name","BaseParamValueSpecial1","BaseParamValueSpecial1HQ",
+  "BaseParamSpecial2.Name","BaseParamValueSpecial2","BaseParamValueSpecial2HQ",
+  "BaseParamSpecial3.Name","BaseParamValueSpecial3","BaseParamValueSpecial3HQ",
+  "BaseParamSpecial4.Name","BaseParamValueSpecial4","BaseParamValueSpecial4HQ",
+  "BaseParamSpecial5.Name","BaseParamValueSpecial5","BaseParamValueSpecial5HQ",
 ].join(","));
     const j = await fetchJson(u.toString());
     yield j?.Results ?? [];
@@ -232,30 +233,73 @@ u.searchParams.set("columns", [
 }
 
 // ---------- Stats extraction ----------
+const BASE_PARAM_NAME_MAP = new Map([
+  ["STRENGTH", "STR"],
+  ["DEXTERITY", "DEX"],
+  ["VITALITY", "VIT"],
+  ["INTELLIGENCE", "INT"],
+  ["MIND", "MND"],
+  ["CRITICAL HIT", "CRT"],
+  ["CRITICAL HIT RATE", "CRT"],
+  ["DETERMINATION", "DET"],
+  ["DIRECT HIT RATE", "DH"],
+  ["SKILL SPEED", "SKS"],
+  ["SPELL SPEED", "SPS"],
+  ["TENACITY", "TEN"],
+  ["PIETY", "PIE"],
+  ["GATHERING", "Gathering"],
+  ["PERCEPTION", "Perception"],
+  ["GP", "GP"],
+  ["CRAFTSMANSHIP", "Craftsmanship"],
+  ["CONTROL", "Control"],
+  ["CP", "CP"],
+  ["DEFENSE", "Defense"],
+  ["MAGIC DEFENSE", "MagicDefense"],
+]);
+
+function canonicalBaseParamName(name) {
+  if (!name) return null;
+  const normalized = String(name).trim();
+  if (!normalized) return null;
+  const upper = normalized.toUpperCase();
+  if (BASE_PARAM_NAME_MAP.has(upper)) return BASE_PARAM_NAME_MAP.get(upper);
+  return normalized;
+}
+
+function applyStat(target, key, value) {
+  if (!key) return;
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return;
+  const prev = target[key];
+  if (prev === undefined || num > prev) target[key] = num;
+}
+
 function extractStatsFromBaseParams(r) {
   const stats = {};
+  const hqStats = {};
 
-  // normal slots
   for (let i = 0; i <= 9; i++) {
-    const name = r?.[`BaseParam${i}`]?.Name;
-    const val  = r?.[`BaseParamValue${i}`];
-    if (!name || !Number.isFinite(Number(val))) continue;
-    if (name === "Gathering" || name === "Perception" || name === "GP") {
-      stats[name] = Number(val);
-    }
+    const key = canonicalBaseParamName(r?.[`BaseParam${i}`]?.Name);
+    if (!key) continue;
+    applyStat(stats, key, r?.[`BaseParamValue${i}`]);
+    applyStat(hqStats, key, r?.[`BaseParamValue${i}HQ`]);
   }
 
   // special slots (often where DoL stats live)
   for (let i = 0; i <= 5; i++) {
-    const name = r?.[`BaseParamSpecial${i}`]?.Name;
-    const val  = r?.[`BaseParamValueSpecial${i}`];
-    if (!name || !Number.isFinite(Number(val))) continue;
-    if (name === "Gathering" || name === "Perception" || name === "GP") {
-      stats[name] = Math.max(Number(val), stats[name] ?? 0);
-    }
+    const key = canonicalBaseParamName(r?.[`BaseParamSpecial${i}`]?.Name);
+    if (!key) continue;
+    applyStat(stats, key, r?.[`BaseParamValueSpecial${i}`]);
+    applyStat(hqStats, key, r?.[`BaseParamValueSpecial${i}HQ`]);
   }
 
-  return stats;
+  // prune HQ stats that do not improve on NQ
+  for (const [key, val] of Object.entries(hqStats)) {
+    const base = stats[key] ?? 0;
+    if (!(val > base)) delete hqStats[key];
+  }
+
+  return { stats, hqStats };
 }
 
 function toAppItems(results, dbg) {
@@ -272,18 +316,21 @@ function toAppItems(results, dbg) {
 
     const ilvl = Number(r.LevelItem ?? 0);
 
-const stats = extractStatsFromBaseParams(r);
+    const { stats, hqStats } = extractStatsFromBaseParams(r);
+    const canHq = Boolean(r?.CanBeHq);
 
-items.push({
-  id: `xiv_${r.ID}`,
-  name: r.Name,
-  jobs,
-  slot,
-  requiredLevel: req,
-  itemLevel: (Number.isFinite(ilvl) && ilvl > 0) ? ilvl : req,
-  stats,  // <- now populated for DoL items
-  source: r?.ItemSearchCategory?.Name ? String(r.ItemSearchCategory.Name) : "Vendor / Unknown",
-});
+    items.push({
+      id: `xiv_${r.ID}`,
+      name: r.Name,
+      jobs,
+      slot,
+      requiredLevel: req,
+      itemLevel: (Number.isFinite(ilvl) && ilvl > 0) ? ilvl : req,
+      stats,  // <- now populated for DoL + combat stats
+      ...(Object.keys(hqStats).length ? { hqStats } : {}),
+      ...(canHq ? { canHq } : {}),
+      source: r?.ItemSearchCategory?.Name ? String(r.ItemSearchCategory.Name) : "Vendor / Unknown",
+    });
     dbg.kept++;
   }
   return items;
@@ -347,30 +394,31 @@ async function fetchItemsBulk(idChunk) {
   const idsParam = idChunk.join(",");
   const u = new URL(`https://xivapi.com/item`);
   u.searchParams.set("ids", idsParam);
-u.searchParams.set("columns", [
+  u.searchParams.set("columns", [
   "ID","Name","LevelEquip","LevelItem",
   "ClassJobCategory.Name","EquipSlotCategory.Name",
   "ItemSearchCategory.Name","ItemUICategory.Name",
+  "CanBeHq",
 
   // Base params (normal)
-  "BaseParam0.Name","BaseParamValue0",
-  "BaseParam1.Name","BaseParamValue1",
-  "BaseParam2.Name","BaseParamValue2",
-  "BaseParam3.Name","BaseParamValue3",
-  "BaseParam4.Name","BaseParamValue4",
-  "BaseParam5.Name","BaseParamValue5",
-  "BaseParam6.Name","BaseParamValue6",
-  "BaseParam7.Name","BaseParamValue7",
-  "BaseParam8.Name","BaseParamValue8",
-  "BaseParam9.Name","BaseParamValue9",
+  "BaseParam0.Name","BaseParamValue0","BaseParamValue0HQ",
+  "BaseParam1.Name","BaseParamValue1","BaseParamValue1HQ",
+  "BaseParam2.Name","BaseParamValue2","BaseParamValue2HQ",
+  "BaseParam3.Name","BaseParamValue3","BaseParamValue3HQ",
+  "BaseParam4.Name","BaseParamValue4","BaseParamValue4HQ",
+  "BaseParam5.Name","BaseParamValue5","BaseParamValue5HQ",
+  "BaseParam6.Name","BaseParamValue6","BaseParamValue6HQ",
+  "BaseParam7.Name","BaseParamValue7","BaseParamValue7HQ",
+  "BaseParam8.Name","BaseParamValue8","BaseParamValue8HQ",
+  "BaseParam9.Name","BaseParamValue9","BaseParamValue9HQ",
 
   // Special params (some DoL pieces use these)
-  "BaseParamSpecial0.Name","BaseParamValueSpecial0",
-  "BaseParamSpecial1.Name","BaseParamValueSpecial1",
-  "BaseParamSpecial2.Name","BaseParamValueSpecial2",
-  "BaseParamSpecial3.Name","BaseParamValueSpecial3",
-  "BaseParamSpecial4.Name","BaseParamValueSpecial4",
-  "BaseParamSpecial5.Name","BaseParamValueSpecial5",
+  "BaseParamSpecial0.Name","BaseParamValueSpecial0","BaseParamValueSpecial0HQ",
+  "BaseParamSpecial1.Name","BaseParamValueSpecial1","BaseParamValueSpecial1HQ",
+  "BaseParamSpecial2.Name","BaseParamValueSpecial2","BaseParamValueSpecial2HQ",
+  "BaseParamSpecial3.Name","BaseParamValueSpecial3","BaseParamValueSpecial3HQ",
+  "BaseParamSpecial4.Name","BaseParamValueSpecial4","BaseParamValueSpecial4HQ",
+  "BaseParamSpecial5.Name","BaseParamValueSpecial5","BaseParamValueSpecial5HQ",
 ].join(","));
   const res = await fetch(u.toString(), { headers: { "Accept":"application/json", "User-Agent":"gear-planner" } });
   if (!res.ok) throw new Error(`XIVAPI HTTP ${res.status}`);
