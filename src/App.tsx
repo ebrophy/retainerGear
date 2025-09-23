@@ -65,46 +65,20 @@ const DATASET_URL = `${import.meta.env.BASE_URL}retainer_gear_from_api-stats.jso
 // Job metadata (classes; no roles)
 // -----------------------------
 
+// Retainer-eligible classes (DoW/DoM base classes + DoL gatherers)
 const JOBS: { code: string; label: string }[] = [
-  // Tanks (classes/jobs but treated individually)
-  { code: "GLA", label: "Gladiator (PLD)" },
-  { code: "MRD", label: "Marauder (WAR)" },
-  { code: "DRK", label: "Dark Knight" },
-  { code: "GNB", label: "Gunbreaker" },
-  // Healers
-  { code: "CNJ", label: "Conjurer (WHM)" },
-  { code: "SCH", label: "Scholar" },
-  { code: "AST", label: "Astrologian" },
-  { code: "SGE", label: "Sage" },
-  // Melee
-  { code: "PGL", label: "Pugilist (MNK)" },
-  { code: "LNC", label: "Lancer (DRG)" },
-  { code: "ROG", label: "Rogue (NIN)" },
-  { code: "SAM", label: "Samurai" },
-  { code: "RPR", label: "Reaper" },
-  { code: "VPR", label: "Viper" },
-  // Ranged
-  { code: "ARC", label: "Archer (BRD)" },
-  { code: "MCH", label: "Machinist" },
-  { code: "DNC", label: "Dancer" },
-  // Caster
-  { code: "THM", label: "Thaumaturge (BLM)" },
-  { code: "ACN", label: "Arcanist (SMN/SCH)" },
-  { code: "RDM", label: "Red Mage" },
-  { code: "BLU", label: "Blue Mage" },
-  // Gatherers
+  { code: "GLA", label: "Gladiator (Paladin)" },
+  { code: "MRD", label: "Marauder (Warrior)" },
+  { code: "PGL", label: "Pugilist (Monk)" },
+  { code: "LNC", label: "Lancer (Dragoon)" },
+  { code: "ARC", label: "Archer (Bard)" },
+  { code: "ROG", label: "Rogue (Ninja)" },
+  { code: "CNJ", label: "Conjurer (White Mage)" },
+  { code: "THM", label: "Thaumaturge (Black Mage)" },
+  { code: "ACN", label: "Arcanist (Summoner/Scholar)" },
   { code: "MIN", label: "Miner" },
   { code: "BTN", label: "Botanist" },
   { code: "FSH", label: "Fisher" },
-  // Crafters
-  { code: "GSM", label: "Goldsmith" },
-  { code: "BSM", label: "Blacksmith" },
-  { code: "ARM", label: "Armorer" },
-  { code: "WVR", label: "Weaver" },
-  { code: "LTW", label: "Leatherworker" },
-  { code: "CRP", label: "Carpenter" },
-  { code: "ALC", label: "Alchemist" },
-  { code: "CUL", label: "Culinarian" },
 ];
 
 const SLOTS: Slot[] = ["Weapon", "Offhand", "Head", "Body", "Hands", "Legs", "Feet", "Ears", "Neck", "Wrist", "Ring"];

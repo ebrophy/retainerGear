@@ -101,8 +101,8 @@ Usage Workflow
 Generate dataset
 
 node build-gear-from-xivapi.mjs --maxLevel=100 \
-  --jobs=GLA,PGL,THM,MIN,BTN,FSH \
-  --outfile=retainer_gear_from_api.json
+ --jobs=GLA,MRD,PGL,LNC,ARC,ROG,CNJ,THM,ACN,MIN,BTN,FSH \
+ --outfile=retainer_gear_from_api.json
 
 Run app
 
