@@ -1,11 +1,17 @@
 #!/usr/bin/env node
 // build-gear-from-xivapi.mjs
 // Usage:
-//   node build-gear-from-xivapi.mjs --maxLevel=25 --jobs=GLA,PGL,MIN,BTN,FSH,THM --outfile=retainer_gear_from_api.json
+//   node build-gear-from-xivapi.mjs --maxLevel=25 --jobs=GLA,MRD,PGL,LNC,ARC,ROG,CNJ,THM,ACN,MIN,BTN,FSH --outfile=retainer_gear_from_api.json
 
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+
+const RETAINER_CLASS_CODES = [
+  "GLA", "MRD", "PGL", "LNC", "ARC", "ROG",
+  "CNJ", "THM", "ACN",
+  "MIN", "BTN", "FSH",
+];
 
 // ---------- CLI ----------
 const args = Object.fromEntries(
@@ -17,21 +23,57 @@ const args = Object.fromEntries(
 
 const MAX_LEVEL = Number(args.maxLevel ?? 25);
 const OUTFILE   = String(args.outfile ?? `retainer_gear_from_api.json`);
-const JOBS_WANTED = String(args.jobs ?? "GLA,PGL,MIN,BTN,FSH,THM")
-  .split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+const JOB_ARG   = args.jobs ?? RETAINER_CLASS_CODES.join(",");
+const parsedJobs = String(JOB_ARG)
+  .split(",")
+  .map((s) => s.trim().toUpperCase())
+  .filter((code) => RETAINER_CLASS_CODES.includes(code));
+const JOBS_WANTED = parsedJobs.length > 0 ? parsedJobs : [...RETAINER_CLASS_CODES];
 
 // ---------- Job mapping ----------
 const TOK_TO_CODES = {
-  GLA:["GLA"], PLD:["GLA"],
-  PGL:["PGL"], MNK:["PGL"],
-  THM:["THM"], BLM:["THM"],
-  MIN:["MIN"], BTN:["BTN"], FSH:["FSH"],
-  TANK:["GLA"],
-  DOW:["GLA","PGL"],
-  DOM:["THM"],
+  // Base classes and job aliases (retainer-eligible only)
+  GLA:["GLA"], GLADIATOR:["GLA"], PLD:["GLA"], PALADIN:["GLA"],
+  MRD:["MRD"], MARAUDER:["MRD"], WAR:["MRD"], WARRIOR:["MRD"],
+  PGL:["PGL"], PUGILIST:["PGL"], MNK:["PGL"], MONK:["PGL"],
+  LNC:["LNC"], LANCER:["LNC"], DRG:["LNC"], DRAGOON:["LNC"],
+  ARC:["ARC"], ARCHER:["ARC"], BRD:["ARC"], BARD:["ARC"],
+  ROG:["ROG"], ROGUE:["ROG"], NIN:["ROG"], NINJA:["ROG"],
+  CNJ:["CNJ"], CONJURER:["CNJ"], WHM:["CNJ"],
+  THM:["THM"], THAUMATURGE:["THM"], BLM:["THM"],
+  ACN:["ACN"], ARCANIST:["ACN"], SMN:["ACN"], SUMMONER:["ACN"], SCH:["ACN"], SCHOLAR:["ACN"],
+  MIN:["MIN"], MINER:["MIN"],
+  BTN:["BTN"], BOTANIST:["BTN"],
+  FSH:["FSH"], FISHER:["FSH"],
+  // Role/gear buckets
+  TANK:["GLA","MRD"],
+  HEALER:["CNJ","ACN"], HEALING:["CNJ","ACN"],
+  CASTER:["THM","ACN"], CASTING:["THM","ACN"],
+  MELEE:["PGL","LNC","ROG"],
+  MAIMING:["LNC"], STRIKING:["PGL"], SCOUTING:["ROG"], AIMING:["ARC"], SLAYING:["PGL","LNC","ROG"],
+  RANGED:["ARC"],
+  // Gathering buckets
+  GATHERING:["MIN","BTN","FSH"],
+  MINING:["MIN"],
+  FISHING:["FSH"],
+  DOW:["GLA","PGL","MRD","LNC","ARC","ROG"],
+  DOM:["CNJ","THM","ACN"],
   DOL:["MIN","BTN","FSH"],
-  ALL:["GLA","PGL","THM","MIN","BTN","FSH"],
+  ALL:[...RETAINER_CLASS_CODES],
 };
+
+const PHRASE_TO_CODES = [
+  [/WHITE[\s-]*MAGE/, ["CNJ"]],
+  [/BLACK[\s-]*MAGE/, ["THM"]],
+  [/SUMMONER/, ["ACN"]],
+  [/SCHOLAR/, ["ACN"]],
+  [/PALADIN/, ["GLA"]],
+  [/WARRIOR/, ["MRD"]],
+  [/MONK/, ["PGL"]],
+  [/DRAGOON/, ["LNC"]],
+  [/BARD/, ["ARC"]],
+  [/NINJA/, ["ROG"]],
+];
 
 function jobsFromCategory(catName) {
   if (!catName) return [];
@@ -46,6 +88,10 @@ function jobsFromCategory(catName) {
   if (/DISCIPLES?\s+OF\s+WAR/.test(raw))       TOK_TO_CODES.DOW.forEach(j => out.add(j));
   if (/DISCIPLES?\s+OF\s+MAGIC/.test(raw))     TOK_TO_CODES.DOM.forEach(j => out.add(j));
   if (/ALL\s+CLASSES|ALL\s+JOBS/.test(raw))    TOK_TO_CODES.ALL.forEach(j => out.add(j));
+
+  for (const [regex, codes] of PHRASE_TO_CODES) {
+    if (regex.test(raw)) codes.forEach(code => out.add(code));
+  }
 
   return [...out].filter(j => JOBS_WANTED.includes(j));
 }
