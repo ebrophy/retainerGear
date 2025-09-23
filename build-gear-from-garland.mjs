@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // build-gear-from-garland.mjs
 // Usage:
-//   node build-gear-from-garland.mjs --maxLevel=25 --jobs=GLA,PGL,MIN,BTN,FSH,THM --outfile=retainer_gear_from_garland.json
+//   node build-gear-from-garland.mjs --maxLevel=25 --jobs=GLA,MRD,PGL,LNC,ARC,ROG,CNJ,THM,ACN,MIN,BTN,FSH --outfile=retainer_gear_from_garland.json
 //
 // Strategy:
 // - Probe Garland version (9..2) for item index: https://www.garlandtools.org/db/doc/item/en/{ver}/item.json
@@ -12,6 +12,12 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
+const RETAINER_CLASS_CODES = [
+  "GLA", "MRD", "PGL", "LNC", "ARC", "ROG",
+  "CNJ", "THM", "ACN",
+  "MIN", "BTN", "FSH",
+];
+
 // ---------- CLI ----------
 const args = Object.fromEntries(
   process.argv.slice(2).map(a => {
@@ -21,8 +27,12 @@ const args = Object.fromEntries(
 );
 const MAX_LEVEL = Number(args.maxLevel ?? 25);
 const OUTFILE   = String(args.outfile ?? `retainer_gear_from_garland.json`);
-const JOBS_WANTED = String(args.jobs ?? "GLA,PGL,MIN,BTN,FSH,THM")
-  .split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+const JOB_ARG   = args.jobs ?? RETAINER_CLASS_CODES.join(",");
+const parsedJobs = String(JOB_ARG)
+  .split(",")
+  .map((s) => s.trim().toUpperCase())
+  .filter((code) => RETAINER_CLASS_CODES.includes(code));
+const JOBS_WANTED = parsedJobs.length > 0 ? parsedJobs : [...RETAINER_CLASS_CODES];
 
 async function fetchJson(url) {
   const res = await fetch(url, { headers: { "User-Agent": "gear-planner" }});
@@ -80,38 +90,50 @@ function mapSlotFromGarland(it) {
 
 // Minimal name→code for our target jobs only
 const JOB_NAME_TO_CODE = new Map([
-  ["Gladiator", "GLA"],
-  ["Pugilist", "PGL"],
-  ["Thaumaturge", "THM"],
-  ["Miner", "MIN"],
-  ["Botanist", "BTN"],
-  ["Fisher", "FSH"],
-  // Add more if you expand the planner later
+  ["GLA", "GLA"], ["GLADIATOR", "GLA"], ["PALADIN", "GLA"], ["PLD", "GLA"],
+  ["MRD", "MRD"], ["MARAUDER", "MRD"], ["WARRIOR", "MRD"], ["WAR", "MRD"],
+  ["PGL", "PGL"], ["PUGILIST", "PGL"], ["MONK", "PGL"], ["MNK", "PGL"],
+  ["LNC", "LNC"], ["LANCER", "LNC"], ["DRAGOON", "LNC"], ["DRG", "LNC"],
+  ["ARC", "ARC"], ["ARCHER", "ARC"], ["BARD", "ARC"], ["BRD", "ARC"],
+  ["ROG", "ROG"], ["ROGUE", "ROG"], ["NINJA", "ROG"], ["NIN", "ROG"],
+  ["CNJ", "CNJ"], ["CONJURER", "CNJ"], ["WHITE MAGE", "CNJ"], ["WHM", "CNJ"],
+  ["THM", "THM"], ["THAUMATURGE", "THM"], ["BLACK MAGE", "THM"], ["BLM", "THM"],
+  ["ACN", "ACN"], ["ARCANIST", "ACN"], ["SUMMONER", "ACN"], ["SCHOLAR", "ACN"], ["SMN", "ACN"], ["SCH", "ACN"],
+  ["MIN", "MIN"], ["MINER", "MIN"],
+  ["BTN", "BTN"], ["BOTANIST", "BTN"],
+  ["FSH", "FSH"], ["FISHER", "FSH"],
 ]);
+
+function jobCodeFromName(name) {
+  const key = String(name ?? "").trim().toUpperCase();
+  return JOB_NAME_TO_CODE.get(key) ?? null;
+}
 
 function jobsFromGarland(it) {
   const out = new Set();
 
   // Common: explicit list of job names
   if (Array.isArray(it?.jobs)) {
-    it.jobs.forEach(n => {
-      const code = JOB_NAME_TO_CODE.get(String(n));
+    it.jobs.forEach((n) => {
+      const code = jobCodeFromName(n);
       if (code) out.add(code);
     });
   }
 
   // Single job label
   if (it?.job) {
-    const code = JOB_NAME_TO_CODE.get(String(it.job));
+    const code = jobCodeFromName(it.job);
     if (code) out.add(code);
   }
 
   // Role buckets (very coarse fallback)
   const role = (it?.role ? String(it.role) : "").toLowerCase();
-  if (role.includes("gather")) ["MIN","BTN","FSH"].forEach(j => out.add(j));
-  if (role.includes("melee")) out.add("PGL");
-  if (role.includes("tank")) out.add("GLA");
-  if (role.includes("caster")) out.add("THM");
+  if (role.includes("tank")) ["GLA", "MRD"].forEach((j) => out.add(j));
+  if (role.includes("melee")) ["PGL", "LNC", "ROG"].forEach((j) => out.add(j));
+  if (role.includes("caster") || role.includes("magic")) ["THM", "ACN"].forEach((j) => out.add(j));
+  if (role.includes("healer")) ["CNJ", "ACN"].forEach((j) => out.add(j));
+  if (role.includes("gather")) ["MIN", "BTN", "FSH"].forEach((j) => out.add(j));
+  if (role.includes("ranged") && !role.includes("magic")) ["ARC"].forEach((j) => out.add(j));
 
   // Keep only desired jobs
   return [...out].filter(j => JOBS_WANTED.includes(j));
