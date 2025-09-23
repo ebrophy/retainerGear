@@ -1,20 +1,19 @@
 import React, { useMemo, useState, useEffect } from "react";
 
 /**
- * FFXIV Retainer Gear Planner — Jobs (1–25)
+ * FFXIV Retainer Gear Planner — Jobs (1–100)
  * --------------------------------------------------
- * Changes in this version
- * - Uses SPECIFIC CLASSES/JOBS (e.g., Gladiator) — no role heuristics
- * - Seeded a low-level (Lv 1–25) dataset for several jobs you’ve been using: GLA, PGL, THM, MIN
- * - You can extend to any job via Import JSON / Add Item — format unchanged except items drop the `roles` field
+ * What changed in this pass
+ * - Ship the full XIVAPI-derived dataset covering levels 1–100 (all Disciplines).
+ * - Keep JSON import/export compatible so you can still maintain a personal pack.
  *
  * Recommender rules
- * - Filters items with `requiredLevel <= selectedLevel` and with the selected job in `jobs[]`
- * - Scores by itemLevel with simple job-preference tiebreakers (per-job main/substat preferences)
- * - "Practical only" excludes Dungeon/Trial/Raid sources
+ * - Filters items with `requiredLevel <= selectedLevel` and with the selected job in `jobs[]`.
+ * - Scores by itemLevel with simple job-preference tiebreakers (per-job main/substat preferences).
+ * - "Practical only" excludes Dungeon/Trial/Raid sources.
  *
  * Notes
- * - Low-level item names are illustrative and vendor/crafted-centric to keep it practical for retainers.
+ * - The bundled dataset is large; it loads once on start and is cached in Local Storage.
  * - Expand freely: add your favorite dungeon pieces; you can maintain a personal pack and export it.
  */
 
@@ -57,51 +56,10 @@ interface DataPack {
 }
 
 // -----------------------------
-// Built-in seed data (Lv 1–25 focus)
+// Built-in dataset (lazy-loaded from JSON)
 // -----------------------------
 
-const BUILTIN: DataPack = {
-  items: [
-    // ---- GLADIATOR (GLA) 1–25 (vendor/crafted leaning) ----
-    { id: "gla_wpn_1_weathered", name: "Weathered Shortsword", jobs: ["GLA"], slot: "Weapon", requiredLevel: 1, itemLevel: 1, stats: { STR: 1, VIT: 1 }, source: "Starting / Quest" },
-    { id: "gla_wpn_5_bronze_gladius", name: "Bronze Gladius", jobs: ["GLA"], slot: "Weapon", requiredLevel: 5, itemLevel: 7, stats: { STR: 2, VIT: 2 }, source: "Vendor / Marketboard", notes: "Cheap and easy upgrade" },
-    { id: "gla_off_5_bronze_hoplon", name: "Bronze Hoplon", jobs: ["GLA"], slot: "Offhand", requiredLevel: 5, itemLevel: 7, stats: { VIT: 2 }, source: "Vendor / Marketboard" },
-
-    { id: "gla_head_10_bronze_sallet", name: "Bronze Sallet", jobs: ["GLA"], slot: "Head", requiredLevel: 10, itemLevel: 12, stats: { VIT: 3 }, source: "Vendor / Marketboard" },
-    { id: "gla_body_10_bronze_cuirass", name: "Bronze Cuirass", jobs: ["GLA"], slot: "Body", requiredLevel: 10, itemLevel: 12, stats: { VIT: 3 }, source: "Vendor / Marketboard" },
-    { id: "gla_hands_10_bronze_gauntlets", name: "Bronze Gauntlets", jobs: ["GLA"], slot: "Hands", requiredLevel: 10, itemLevel: 12, stats: { VIT: 3 }, source: "Vendor / Marketboard" },
-    { id: "gla_legs_10_bronze_cuisses", name: "Bronze Cuisses", jobs: ["GLA"], slot: "Legs", requiredLevel: 10, itemLevel: 12, stats: { VIT: 3 }, source: "Vendor / Marketboard" },
-    { id: "gla_feet_10_bronze_sabatons", name: "Bronze Sabatons", jobs: ["GLA"], slot: "Feet", requiredLevel: 10, itemLevel: 12, stats: { VIT: 3 }, source: "Vendor / Marketboard" },
-
-    // Accessories (Fending equivalents) — usable by GLA
-    { id: "fend_ear_10_copper", name: "Copper Earrings of Fending", jobs: ["GLA"], slot: "Ears", requiredLevel: 10, itemLevel: 12, stats: { VIT: 2 }, source: "Marketboard / Crafted (GSM)" },
-    { id: "fend_neck_10_copper", name: "Copper Gorget of Fending", jobs: ["GLA"], slot: "Neck", requiredLevel: 10, itemLevel: 12, stats: { VIT: 2 }, source: "Marketboard / Crafted (GSM)" },
-    { id: "fend_wrist_10_copper", name: "Copper Wristlets of Fending", jobs: ["GLA"], slot: "Wrist", requiredLevel: 10, itemLevel: 12, stats: { VIT: 2 }, source: "Marketboard / Crafted (GSM)" },
-    { id: "fend_ring_10_copper", name: "Copper Ring of Fending", jobs: ["GLA"], slot: "Ring", requiredLevel: 10, itemLevel: 12, stats: { VIT: 2 }, source: "Marketboard / Crafted (GSM)" },
-
-    // Optional illustrative dungeon piece (you can toggle off Practical to allow it)
-    { id: "gla_body_15_plundered", name: "Plundered Cuirass", jobs: ["GLA"], slot: "Body", requiredLevel: 15, itemLevel: 19, stats: { VIT: 4 }, source: "Dungeon: Sastasha" },
-
-    // ---- PUGILIST (PGL) 1–25 ----
-    { id: "pgl_wpn_1_weathered", name: "Weathered Hora", jobs: ["PGL"], slot: "Weapon", requiredLevel: 1, itemLevel: 1, stats: { STR: 1, DEX: 1 }, source: "Starting / Quest" },
-    { id: "pgl_wpn_8_bronze_knuckles", name: "Bronze Knuckles", jobs: ["PGL"], slot: "Weapon", requiredLevel: 8, itemLevel: 9, stats: { STR: 2, DEX: 2 }, source: "Vendor / Marketboard" },
-    { id: "str_head_12_hempen", name: "Hempen Coif of Striking", jobs: ["PGL"], slot: "Head", requiredLevel: 12, itemLevel: 14, stats: { STR: 2, DH: 1 }, source: "Vendor / Marketboard" },
-
-    // ---- THAUMATURGE (THM) 1–25 ----
-    { id: "thm_wpn_1_weathered", name: "Weathered Cane", jobs: ["THM"], slot: "Weapon", requiredLevel: 1, itemLevel: 1, stats: { INT: 1, VIT: 1 }, source: "Starting / Quest" },
-    { id: "thm_wpn_8_ash_wand", name: "Ash Wand", jobs: ["THM"], slot: "Weapon", requiredLevel: 8, itemLevel: 9, stats: { INT: 2, VIT: 1 }, source: "Vendor / Marketboard" },
-    { id: "thm_head_12_hempen", name: "Hempen Hat of Casting", jobs: ["THM"], slot: "Head", requiredLevel: 12, itemLevel: 14, stats: { INT: 2, CRT: 1 }, source: "Vendor / Marketboard" },
-
-    // ---- MINER (MIN) 1–25 ----
-    { id: "min_tool_1_weathered", name: "Weathered Pickaxe", jobs: ["MIN"], slot: "Weapon", requiredLevel: 1, itemLevel: 1, stats: {}, source: "Starting / Quest", notes: "Primary tool" },
-    { id: "min_tool_10_bronze", name: "Bronze Pickaxe", jobs: ["MIN"], slot: "Weapon", requiredLevel: 10, itemLevel: 12, stats: {}, source: "Vendor / Marketboard", notes: "Primary tool" },
-    { id: "min_head_10_initiates", name: "Initiate's Headgear", jobs: ["MIN"], slot: "Head", requiredLevel: 10, itemLevel: 12, stats: {}, source: "Vendor / Marketboard" },
-
-    // ---- Generic early accessories for multiple jobs (you can clone/edit) ----
-    { id: "dps_ring_10_copper", name: "Copper Ring of Slaying", jobs: ["PGL"], slot: "Ring", requiredLevel: 10, itemLevel: 12, stats: { STR: 2 }, source: "Marketboard / Crafted (GSM)" },
-    { id: "cast_ring_10_copper", name: "Copper Ring of Casting", jobs: ["THM"], slot: "Ring", requiredLevel: 10, itemLevel: 12, stats: { INT: 2 }, source: "Marketboard / Crafted (GSM)" },
-  ],
-};
+const DATASET_URL = `${import.meta.env.BASE_URL}retainer_gear_from_api-stats.json`;
 
 // -----------------------------
 // Job metadata (classes; no roles)
@@ -372,48 +330,103 @@ function nextUpgrades(
 // -----------------------------
 
 export default function GearPlannerApp() {
-  const [data, setData] = useState<DataPack>(() => {
-    const saved = localStorage.getItem("ffxiv_gearpack_jobs");
-    return saved ? JSON.parse(saved) : BUILTIN;
-    });
+  const [data, setData] = useState<DataPack | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [job, setJob] = useState<string>("GLA");
   const [level, setLevel] = useState<number>(14);
   const [practicalOnly, setPracticalOnly] = useState<boolean>(true);
-
-  // state
-const [craftedOnly, setCraftedOnly] = useState<boolean>(false);
-
-const [hideStatlessDolAccessories, setHideStatlessDolAccessories] = useState<boolean>(true);
-
-// helper
-
+  const [craftedOnly, setCraftedOnly] = useState<boolean>(false);
+  const [hideStatlessDolAccessories, setHideStatlessDolAccessories] = useState<boolean>(true);
 
   useEffect(() => {
+    let cancelled = false;
+
+    const saved = localStorage.getItem("ffxiv_gearpack_jobs");
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.items) && !cancelled) {
+          setData(parsed);
+          setLoadError(null);
+          setIsLoading(false);
+          return;
+        }
+      } catch (err) {
+        console.warn("Failed to parse saved gear pack", err);
+      }
+    }
+
+    async function loadBuiltin() {
+      try {
+        const res = await fetch(DATASET_URL);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const pack = (await res.json()) as DataPack;
+        if (cancelled) return;
+        setData(pack);
+        setLoadError(null);
+      } catch (err) {
+        if (cancelled) return;
+        console.error("Failed to load bundled dataset", err);
+        setLoadError(err instanceof Error ? err.message : String(err));
+        setData({ items: [] });
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    loadBuiltin();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!data || isLoading || (loadError && data.items.length === 0)) return;
     localStorage.setItem("ffxiv_gearpack_jobs", JSON.stringify(data));
-  }, [data]);
+  }, [data, isLoading, loadError]);
 
   useEffect(() => {
-  setHideStatlessDolAccessories(job === "MIN" || job === "BTN" || job === "FSH");
-}, [job]);
+    setHideStatlessDolAccessories(job === "MIN" || job === "BTN" || job === "FSH");
+  }, [job]);
 
-const recs = useMemo(
-  () => recommendForJobLevel(
-    data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories
-  ),
-  [data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories]
-);
+  const recs = useMemo(() => {
+    if (!data) {
+      return Object.fromEntries(SLOTS.map((s) => [s, null])) as Record<Slot, GearItem | null>;
+    }
+    return recommendForJobLevel(
+      data,
+      job,
+      level,
+      practicalOnly,
+      craftedOnly,
+      hideStatlessDolAccessories,
+    );
+  }, [data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories]);
 
-const upcoming = useMemo(
-  () => nextUpgrades(
-    data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories, recs
-  ),
-  [data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories, recs]
-);
+  const upcoming = useMemo(() => {
+    if (!data) return {};
+    return nextUpgrades(
+      data,
+      job,
+      level,
+      practicalOnly,
+      craftedOnly,
+      hideStatlessDolAccessories,
+      recs,
+    );
+  }, [data, job, level, practicalOnly, craftedOnly, hideStatlessDolAccessories, recs]);
+
   // ---- Add Item Form state
   const [newItem, setNewItem] = useState<Partial<GearItem>>({ jobs: [], stats: {} });
 
   function exportJSON() {
+    if (!data) {
+      alert("Dataset is still loading. Please try again in a moment.");
+      return;
+    }
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -432,6 +445,8 @@ const upcoming = useMemo(
         const parsed = JSON.parse(String(reader.result));
         if (!parsed || !Array.isArray(parsed.items)) throw new Error("Invalid format: missing items[]");
         setData(parsed);
+        setLoadError(null);
+        setIsLoading(false);
       } catch (err) {
         alert("Import failed: " + (err as Error).message);
       }
@@ -452,7 +467,9 @@ const upcoming = useMemo(
       source: newItem.source || "Unknown",
       notes: newItem.notes || "",
     };
-    setData((prev) => ({ items: [...prev.items, item] }));
+    setData((prev) => ({ items: [...(prev?.items ?? []), item] }));
+    setLoadError(null);
+    setIsLoading(false);
     setNewItem({ jobs: [], stats: {} });
   }
 
@@ -460,8 +477,18 @@ const upcoming = useMemo(
     <div className="min-h-screen w-full bg-slate-50 text-slate-900 p-4 md:p-6">
       <div className="max-w-6xl mx-auto">
         <header className="mb-4 md:mb-6">
-          <h1 className="text-2xl md:text-3xl font-bold">FFXIV Retainer Gear Planner (Lv 1–25 focus)</h1>
-          <p className="text-slate-600">Pick a <span className="font-semibold">job</span> and <span className="font-semibold">level</span>; we recommend one item per slot using simple job-aware scoring. Toggle <span className="font-semibold">Practical</span> to exclude dungeon/raid drops.</p>
+          <h1 className="text-2xl md:text-3xl font-bold">FFXIV Retainer Gear Planner (Lv 1–100)</h1>
+          <p className="text-slate-600">
+            Pick a <span className="font-semibold">job</span> and <span className="font-semibold">level</span>; we recommend one item per slot using job-aware scoring across the full 1–100 dataset. Toggle <span className="font-semibold">Practical</span> to exclude dungeon/raid drops.
+          </p>
+          {isLoading && (
+            <div className="mt-2 text-sm text-slate-500">Loading bundled level 1–100 gear…</div>
+          )}
+          {loadError && (
+            <div className="mt-2 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+              Failed to load the bundled dataset ({loadError}). Import your own pack or add items manually — changes persist locally.
+            </div>
+          )}
         </header>
 
         {/* Controls */}
@@ -537,7 +564,7 @@ const upcoming = useMemo(
                         <div>
                           <div className="font-medium">{item.name}</div>
                           <div className="text-slate-500 text-xs">{(item.jobs?.length ? item.jobs.join(", ") : "")}</div>
-{renderDolStats(item, job)}
+                          {renderDolStats(item, job)}
                         </div>
                       ) : (
                         <span className="text-slate-400">—</span>
@@ -587,7 +614,13 @@ const upcoming = useMemo(
         {/* Dataset peek */}
         <details className="mt-6">
           <summary className="cursor-pointer select-none font-semibold">Peek data (debug)</summary>
-          <pre className="p-3 bg-slate-900 text-slate-100 rounded-xl overflow-x-auto text-xs">{JSON.stringify(data, null, 2)}</pre>
+          <pre className="p-3 bg-slate-900 text-slate-100 rounded-xl overflow-x-auto text-xs">
+            {data
+              ? JSON.stringify(data, null, 2)
+              : loadError
+                ? "// Dataset unavailable — add/import gear to get started."
+                : "// Loading dataset…"}
+          </pre>
         </details>
 
         <footer className="mt-8 text-xs text-slate-500">
